@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversor Avançado — NovoAvanço</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+  body { background:#f4f6f9; }
+  .sql-area { font-family: Consolas, monospace; font-size:.85rem; min-height:260px; }
+  #log { font-family: Consolas, monospace; font-size:.8rem; background:#111827; color:#d1e7dd;
+         min-height:160px; max-height:280px; overflow-y:auto; white-space:pre-wrap; border-radius:6px; padding:.6rem; }
+  .table-preview { font-size:.75rem; }
+  .card { box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .badge-req { background:#2E8BC0; }
+  #tablelist { max-height:300px; overflow-y:auto; font-size:.82rem; }
+  .cursor { cursor:pointer; }
+  .summary-card b { font-size:1.2rem; }
+</style>
+</head>
+<body>
+<nav class="navbar navbar-dark" style="background:#206EA7">
+  <div class="container-fluid">
+    <span class="navbar-brand">Conversor Avançado <small class="opacity-75">ERP → NovoAvanço</small></span>
+    <div class="d-flex gap-2 align-items-center">
+      <select id="profile" class="form-select form-select-sm" style="width:200px"></select>
+      <button class="btn btn-sm btn-outline-light" onclick="loadProfile()">Carregar</button>
+      <button class="btn btn-sm btn-outline-light" onclick="saveProfile()">Salvar</button>
+      <button class="btn btn-sm btn-outline-danger" onclick="deleteProfile()">Excluir</button>
+    </div>
+  </div>
+</nav>
+
+<div class="container-fluid py-3">
+<div class="row g-3">
+
+  <!-- ===================== SIDEBAR ===================== -->
+  <div class="col-lg-3">
+    <div class="card mb-3">
+      <div class="card-header py-2 fw-bold">Conexão</div>
+      <div class="card-body py-2">
+        <label class="form-label mb-0 small">ERP</label>
+        <select id="erp" class="form-select form-select-sm mb-2" onchange="onErpChange()">
+          {% for e in erps %}<option value="{{e.name}}" data-caps="{{e.capabilities|join(',')}}" data-dbtypes="{{e.dbtypes|join(',')}}">{{e.label}}</option>{% endfor %}
+        </select>
+        <label class="form-label mb-0 small">Tipo de banco</label>
+        <select id="dbtype" class="form-select form-select-sm mb-2">
+          <option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option>
+          <option value="sqlserver">SQL Server</option><option value="firebird">Firebird</option>
+          <option value="sqlite">SQLite</option>
+        </select>
+        <div class="row g-1">
+          <div class="col-8"><input id="host" class="form-control form-control-sm mb-1" placeholder="Host" value="localhost"></div>
+          <div class="col-4"><input id="port" class="form-control form-control-sm mb-1" placeholder="Porta"></div>
+        </div>
+        <input id="database" class="form-control form-control-sm mb-1" placeholder="Banco / arquivo .FDB">
+        <input id="database_fiscal" class="form-control form-control-sm mb-1 d-none" placeholder="Banco FISCAL (.FDB) — GEDOOR">
+        <input id="user" class="form-control form-control-sm mb-1" placeholder="Usuário">
+        <input id="password" type="password" class="form-control form-control-sm mb-2" placeholder="Senha">
+        <div class="form-check form-check-sm mb-2">
+          <input class="form-check-input" type="checkbox" id="save_password">
+          <label class="form-check-label small" for="save_password">Salvar senha no perfil</label>
+        </div>
+        <button class="btn btn-sm btn-primary w-100" onclick="testConn()">Testar conexão</button>
+        <div id="connmsg" class="small mt-1"></div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header py-2 fw-bold">Opções</div>
+      <div class="card-body py-2">
+        <div class="row g-1 mb-1">
+          <div class="col-6"><label class="form-label mb-0 small">Nº loja</label>
+            <input id="numero_loja" class="form-control form-control-sm" value="1"></div>
+          <div class="col-6"><label class="form-label mb-0 small">UF</label>
+            <input id="estado_id" class="form-control form-control-sm" value="MG"></div>
+        </div>
+        <div id="filtro_wrap" class="d-none">
+          <label class="form-label mb-0 small">Filtro de ativos (Linear)</label>
+          <select id="filtro_ativo" class="form-select form-select-sm mb-1">
+            <option value="loja_selecionada">Ativos na loja selecionada</option>
+            <option value="pelo_menos_uma_loja">Ativos em pelo menos 1 loja</option>
+            <option value="todas_as_lojas">Ativos em todas as lojas</option>
+            <option value="todos">Todos (inclui inativos)</option>
+          </select>
+        </div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="remap_pesaveis">
+          <label class="form-check-label small" for="remap_pesaveis">Remapear pesáveis → EAN (aba codigosAlterados)</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_produtos">
+          <label class="form-check-label small" for="todos_produtos">Incluir produtos inativos</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_estoques">
+          <label class="form-check-label small" for="todos_estoques">Manter estoque negativo</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_clientes">
+          <label class="form-check-label small" for="todos_clientes">Incluir clientes inativos</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="strict" checked>
+          <label class="form-check-label small" for="strict">Bloquear geração em erro crítico</label></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header py-2 fw-bold">Ações</div>
+      <div class="card-body py-2 d-grid gap-2">
+        <button id="btnGen" class="btn btn-success" onclick="generate('produtos')">Gerar planilha de PRODUTOS</button>
+        <button id="btnGenCli" class="btn btn-outline-success" onclick="generate('clientes')">Gerar planilha de CLIENTES</button>
+        <a id="btnDownload" class="btn btn-warning d-none" href="#">⬇ Baixar planilha gerada</a>
+        <a class="btn btn-sm btn-outline-secondary" href="/api/template">Template vazio (produtos)</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MAIN ===================== -->
+  <div class="col-lg-9">
+    <div class="card mb-3">
+      <div class="card-body py-2">
+        <ul class="nav nav-tabs card-header-tabs" id="sqltabs">
+          {% for s in sheets %}
+          <li class="nav-item"><a class="nav-link {{'active' if loop.first}}" data-bs-toggle="tab" href="#tab-{{s}}" data-sheet="{{s}}">{{s}}</a></li>
+          {% endfor %}
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-clientes" data-sheet="clientes">Clientes/Fornec.</a></li>
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-explorar" data-sheet="">Explorar banco</a></li>
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-sandbox" data-sheet="">Sandbox SQL</a></li>
+        </ul>
+        <div class="tab-content pt-2" id="sqlpanes">
+          {% for s in sheets %}
+          <div class="tab-pane fade {{'show active' if loop.first}}" id="tab-{{s}}">
+            <div class="sql-wrap" data-sheet="{{s}}">
+              <textarea class="form-control sql-area" id="sql-{{s}}" spellcheck="false">{{ sample_sql[s] }}</textarea>
+              <div class="mt-2 d-flex gap-2">
+                <button class="btn btn-sm btn-outline-primary" onclick="preview('{{s}}')">Preview (20 linhas)</button>
+                <span class="small align-self-center" id="pvinfo-{{s}}"></span>
+              </div>
+              <div class="mt-2 table-responsive" id="pv-{{s}}"></div>
+            </div>
+          </div>
+          {% endfor %}
+          <div class="tab-pane fade" id="tab-clientes">
+            <div class="alert alert-info py-1 small mb-2">A planilha de <b>clientes/fornecedores é um arquivo separado</b> da planilha principal de produtos.</div>
+            <textarea class="form-control sql-area" id="sql-clientes" spellcheck="false">{{ clientes_sample_sql }}</textarea>
+            <div class="mt-2 d-flex gap-2">
+              <button class="btn btn-sm btn-outline-primary" onclick="preview('clientes')">Preview (20 linhas)</button>
+              <span class="small align-self-center" id="pvinfo-clientes"></span>
+            </div>
+            <div class="mt-2 table-responsive" id="pv-clientes"></div>
+          </div>
+          <div class="tab-pane fade" id="tab-explorar">
+            <div class="d-flex gap-2 mb-2">
+              <button class="btn btn-sm btn-primary" onclick="listTables()">Listar tabelas</button>
+              <select id="genSheet" class="form-select form-select-sm" style="width:auto">
+                {% for s in sheets %}<option value="{{s}}">{{s}}</option>{% endfor %}
+                <option value="clientes">clientes</option>
+              </select>
+              <button class="btn btn-sm btn-outline-success" onclick="genSelect()">Gerar SELECT da tabela selecionada → aba</button>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-4"><div id="tablelist" class="border rounded p-1 bg-white"></div></div>
+              <div class="col-md-8"><div id="colinfo" class="table-responsive table-preview"></div>
+                <div id="sampleinfo" class="table-responsive table-preview mt-2"></div></div>
+            </div>
+          </div>
+          <div class="tab-pane fade" id="tab-sandbox">
+            <textarea class="form-control sql-area" id="sql-sandbox" spellcheck="false" placeholder="SELECT livre (máx 100 linhas)"></textarea>
+            <button class="btn btn-sm btn-outline-primary mt-2" onclick="runSandbox()">Executar</button>
+            <div class="mt-2 table-responsive table-preview" id="pv-sandbox"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="summary" class="row g-2 mb-2 d-none"></div>
+
+    <div class="card">
+      <div class="card-header py-2 fw-bold d-flex justify-content-between">
+        <span>Log de execução</span>
+        <button class="btn btn-sm btn-outline-secondary py-0" onclick="document.getElementById('log').textContent=''">limpar</button>
+      </div>
+      <div class="card-body py-2"><div id="log"></div></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const SHEETS = {{ sheets|tojson }};
+const DEFAULT_PORTS = {postgresql:'5432', mysql:'3306', sqlserver:'1433', firebird:'3050', sqlite:''};
+let selectedTable = null;
+
+$('dbtype').addEventListener('change', () => { $('port').value = DEFAULT_PORTS[$('dbtype').value] || ''; });
+
+function conn() {
+  const c = { dbtype:$('dbtype').value, host:$('host').value, port:$('port').value,
+              database:$('database').value, user:$('user').value, password:$('password').value };
+  if (!$('database_fiscal').classList.contains('d-none') && $('database_fiscal').value)
+    c.database_fiscal = $('database_fiscal').value;
+  return c;
+}
+function queries() { const q={}; SHEETS.forEach(s=>q[s]=$('sql-'+s).value); return q; }
+function options() {
+  return { numero_loja:$('numero_loja').value, estado_id:$('estado_id').value,
+           filtro_ativo:$('filtro_ativo').value,
+           remap_pesaveis:$('remap_pesaveis').checked, todos_produtos:$('todos_produtos').checked,
+           todos_estoques:$('todos_estoques').checked, todos_clientes:$('todos_clientes').checked,
+           strict:$('strict').checked };
+}
+async function api(url, body, method='POST') {
+  const r = await fetch(url, {method, headers:{'Content-Type':'application/json'},
+                              body: body ? JSON.stringify(body) : undefined});
+  return r.json();
+}
+function log(msg, cls='') {
+  const el = $('log');
+  el.textContent += msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+
+function onErpChange() {
+  const opt = $('erp').selectedOptions[0];
+  const isGeneric = opt.value === 'generic';
+  const caps = (opt.dataset.caps||'').split(',');
+  // ERP dedicado: consultas embutidas — esconde abas de SQL de produto
+  SHEETS.forEach(s => {
+    const tab = document.querySelector(`#sqltabs a[data-sheet="${s}"]`);
+    tab.parentElement.classList.toggle('d-none', !isGeneric);
+  });
+  const cliTab = document.querySelector('#sqltabs a[data-sheet="clientes"]');
+  cliTab.parentElement.classList.toggle('d-none', !isGeneric && !caps.includes('clientes'));
+  $('btnGenCli').disabled = !caps.includes('clientes');
+  $('filtro_wrap').classList.toggle('d-none', opt.value !== 'linear');
+  $('database_fiscal').classList.toggle('d-none', opt.value !== 'gedoor');
+  // pré-seleciona o tipo de banco do ERP
+  const dbts = (opt.dataset.dbtypes||'').split(',');
+  if (dbts.length && dbts[0]) { $('dbtype').value = dbts[0]; $('port').value = DEFAULT_PORTS[dbts[0]]||''; }
+  if (!isGeneric) new bootstrap.Tab(document.querySelector('#sqltabs a[data-sheet=""]')).show();
+  else new bootstrap.Tab(document.querySelector(`#sqltabs a[data-sheet="${SHEETS[0]}"]`)).show();
+}
+
+async function testConn() {
+  $('connmsg').textContent = 'Testando...';
+  const r = await api('/api/test-connection', conn());
+  $('connmsg').innerHTML = `<span class="${r.ok?'text-success':'text-danger'}">${r.message}</span>`;
+}
+
+function renderTable(target, cols, rows) {
+  let h = '<table class="table table-sm table-bordered table-preview bg-white"><thead><tr>';
+  cols.forEach(c => h += `<th>${c}</th>`);
+  h += '</tr></thead><tbody>';
+  rows.forEach(r => { h += '<tr>'; cols.forEach(c => h += `<td>${r[c] ?? ''}</td>`); h += '</tr>'; });
+  target.innerHTML = h + '</tbody></table>';
+}
+
+async function preview(sheet) {
+  const info = $('pvinfo-'+sheet); info.textContent = 'Executando...';
+  const r = await api('/api/preview', {connection:conn(), sql:$('sql-'+sheet).value, sheet});
+  if (!r.ok) { info.innerHTML = `<span class="text-danger">${r.message}</span>`; return; }
+  const v = r.validation;
+  let msg = `<b>${r.total}</b> linha(s). `;
+  if (v.missing_required.length) msg += `<span class="text-danger">Obrigatórias faltando: ${v.missing_required.join(', ')}.</span> `;
+  if (v.unknown.length) msg += `<span class="text-warning">Colunas fora do layout: ${v.unknown.join(', ')}.</span> `;
+  if (v.ok) msg += '<span class="text-success">Colunas OK.</span>';
+  info.innerHTML = msg;
+  renderTable($('pv-'+sheet), r.columns, r.rows);
+}
+
+async function runSandbox() {
+  const r = await api('/api/run-sql', {connection:conn(), sql:$('sql-sandbox').value});
+  if (!r.ok) { $('pv-sandbox').innerHTML = `<span class="text-danger">${r.message}</span>`; return; }
+  renderTable($('pv-sandbox'), r.columns, r.rows);
+}
+
+async function listTables() {
+  $('tablelist').innerHTML = 'Carregando...';
+  const r = await api('/api/inspect/tables', {connection:conn()});
+  if (!r.ok) { $('tablelist').innerHTML = `<span class="text-danger">${r.message}</span>`; return; }
+  let h = '';
+  r.tables.forEach(t => {
+    const label = (t.schema ? t.schema+'.' : '') + t.table;
+    h += `<div class="cursor px-1 ${t.likely_log?'text-muted':''}" onclick="selectTable('${t.table}','${t.schema||''}')">`+
+         `${label} <span class="text-secondary small">${t.approx_rows ?? '?'}${t.likely_log?' (log?)':''}</span></div>`;
+  });
+  $('tablelist').innerHTML = h || 'Nenhuma tabela.';
+}
+
+async function selectTable(table, schema) {
+  selectedTable = {table, schema: schema || null};
+  $('colinfo').innerHTML = `Colunas de <b>${table}</b>: carregando...`;
+  const r = await api('/api/inspect/columns', {connection:conn(), table, schema: schema || null});
+  if (!r.ok) { $('colinfo').innerHTML = `<span class="text-danger">${r.message}</span>`; return; }
+  renderTable($('colinfo'), ['name','type','pk'], r.columns.map(c=>({name:c.name,type:c.type,pk:c.pk?'PK':''})));
+  const s = await api('/api/inspect/sample', {connection:conn(), table, schema: schema || null});
+  if (s.ok) renderTable($('sampleinfo'), s.columns, s.rows);
+}
+
+async function genSelect() {
+  if (!selectedTable) { alert('Selecione uma tabela na lista.'); return; }
+  const cols = await api('/api/inspect/columns', {connection:conn(), ...selectedTable});
+  if (!cols.ok) return alert(cols.message);
+  const sheet = $('genSheet').value;
+  const r = await api('/api/suggest-select', {sheet, source_columns: cols.columns.map(c=>c.name),
+                                              table: selectedTable.table, schema: selectedTable.schema});
+  if (!r.ok) return alert(r.message);
+  $('sql-'+sheet).value = r.sql;
+  new bootstrap.Tab(document.querySelector(`#sqltabs a[data-sheet="${sheet}"]`)).show();
+}
+
+function showSummary(s) {
+  if (!s) return;
+  const cards = [];
+  for (const [k,v] of Object.entries(s.counts||{})) cards.push([k, v]);
+  cards.push(['inválidos', s.invalidos], ['códigos alterados', s.alterados], ['tempo (s)', s.elapsed]);
+  let h = '';
+  cards.forEach(([k,v]) => h += `<div class="col-auto"><div class="card summary-card px-3 py-1 text-center"><b>${v}</b><span class="small text-secondary">${k}</span></div></div>`);
+  const pv = s.post_validation||{};
+  h += `<div class="col-auto"><div class="card summary-card px-3 py-1 text-center"><b class="${pv.ok?'text-success':'text-danger'}">${pv.ok===true?'OK':(pv.ok===false?(pv.errors||[]).length+' erro(s)':'—')}</b><span class="small text-secondary">validador oficial</span></div></div>`;
+  $('summary').innerHTML = h;
+  $('summary').classList.remove('d-none');
+}
+
+async function generate(kind) {
+  $('btnGen').disabled = $('btnGenCli').disabled = true;
+  $('btnDownload').classList.add('d-none');
+  $('summary').classList.add('d-none');
+  log(`\n===== Gerando planilha de ${kind.toUpperCase()} =====`);
+  const body = {connection:conn(), erp:$('erp').value, options:options(),
+                queries:queries(), clientes_query:$('sql-clientes').value};
+  const r = await api(kind==='produtos' ? '/api/generate' : '/api/generate-clientes', body);
+  if (!r.ok) { log('ERRO: ' + (r.message||'?')); resetBtns(); return; }
+  const es = new EventSource('/api/stream/' + r.job_id);
+  es.onmessage = ev => { const d = JSON.parse(ev.data); if (d.line) log(d.line); };
+  es.addEventListener('done', ev => {
+    es.close();
+    const d = JSON.parse(ev.data);
+    if (d.error) log('ERRO:\n' + d.error);
+    if (d.summary) { showSummary(d.summary); log('Arquivo: ' + d.summary.filename); }
+    if (d.download) {
+      const a = $('btnDownload');
+      a.href = '/api/download/' + r.job_id;
+      a.classList.remove('d-none');
+    }
+    resetBtns();
+  });
+  es.onerror = () => { es.close(); resetBtns(); };
+}
+function resetBtns() {
+  $('btnGen').disabled = false;
+  onErpChange(); // reabilita btnGenCli conforme capacidade
+}
+
+/* ---------------- perfis ---------------- */
+async function refreshProfiles() {
+  const r = await api('/api/profiles', null, 'GET');
+  $('profile').innerHTML = '<option value="">— perfil —</option>' +
+    (r.profiles||[]).map(p=>`<option>${p}</option>`).join('');
+}
+async function loadProfile() {
+  const name = $('profile').value; if (!name) return;
+  const r = await api('/api/profiles/'+encodeURIComponent(name), null, 'GET');
+  if (!r.ok) return alert(r.message);
+  const p = r.profile;
+  $('erp').value = p.erp || 'generic';
+  const c = p.connection||{};
+  ['dbtype','host','port','database','user','password'].forEach(k=>{ if(c[k]!==undefined) $(k).value=c[k]; });
+  $('database_fiscal').value = c.database_fiscal || '';
+  SHEETS.forEach(s => { if ((p.queries||{})[s]) $('sql-'+s).value = p.queries[s]; });
+  if (p.clientes_query) $('sql-clientes').value = p.clientes_query;
+  const o = p.options||{};
+  if (o.numero_loja) $('numero_loja').value = o.numero_loja;
+  if (o.estado_id) $('estado_id').value = o.estado_id;
+  if (o.filtro_ativo) $('filtro_ativo').value = o.filtro_ativo;
+  ['remap_pesaveis','todos_produtos','todos_estoques','todos_clientes'].forEach(k=>{ $(k).checked = !!o[k]; });
+  onErpChange();
+  log('Perfil "'+name+'" carregado.');
+}
+async function saveProfile() {
+  const name = prompt('Nome do perfil:', $('profile').value || '');
+  if (!name) return;
+  const r = await api('/api/profiles', {name, erp:$('erp').value, connection:conn(),
+    queries:queries(), clientes_query:$('sql-clientes').value, options:options(),
+    save_password: $('save_password').checked});
+  if (!r.ok) return alert(r.message);
+  await refreshProfiles(); $('profile').value = name;
+  log('Perfil "'+name+'" salvo' + ($('save_password').checked?' (com senha).':' (sem senha).'));
+}
+async function deleteProfile() {
+  const name = $('profile').value; if (!name) return;
+  if (!confirm('Excluir perfil "'+name+'"?')) return;
+  await fetch('/api/profiles/'+encodeURIComponent(name), {method:'DELETE'});
+  refreshProfiles();
+}
+
+refreshProfiles(); onErpChange();
+</script>
+</body>
+</html>

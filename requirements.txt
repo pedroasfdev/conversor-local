@@ -1,0 +1,15 @@
+Flask
+SQLAlchemy>=2.0
+pandas
+openpyxl
+unidecode
+
+# testes (dev)
+pytest
+
+# drivers de banco (instale os que for usar)
+psycopg2-binary   # PostgreSQL (fallback automático p/ pg8000 se a DLL for bloqueada)
+pg8000            # PostgreSQL puro-Python (fallback)
+PyMySQL           # MySQL
+pymssql           # SQL Server
+# Firebird: pip install sqlalchemy-firebird firebird-driver  (precisa da fbclient nativa)

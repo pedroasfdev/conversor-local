@@ -148,22 +148,29 @@ def run_produtos(config: RunConfig) -> Summary:
     return s
 
 
-def run_clientes(config: RunConfig) -> Summary:
-    """Gera a planilha SEPARADA de clientes/fornecedores."""
+def _run_cadastro(config: RunConfig, kind: str) -> Summary:
+    """Gera a planilha SEPARADA de clientes OU de fornecedores.
+
+    O layout do arquivo é o mesmo (aba `clientes` + `autorizados` +
+    `clientesInvalidos`); mudam a extração (SQL/método do extractor) e o
+    nome do arquivo de saída.
+    """
+    rotulo = "cliente" if kind == "clientes" else "fornecedor"
     t0 = time.time()
     s = Summary()
 
     extractor = _build_extractor(config)
     caps = type(extractor).capabilities
-    if "clientes" not in caps:
+    if kind not in caps:
         from core.errors import NotSupported
         raise NotSupported(
-            f"O ERP '{config.erp}' não suporta extração de clientes.")
+            f"O ERP '{config.erp}' não suporta extração de {kind}.")
 
-    log.info("Extraindo clientes do ERP '%s'...", config.erp)
-    data = extractor.extract_clientes()
+    log.info("Extraindo %s do ERP '%s'...", kind, config.erp)
+    data = (extractor.extract_clientes() if kind == "clientes"
+            else extractor.extract_fornecedores())
 
-    log.info("Transformando e validando clientes...")
+    log.info("Transformando e validando %s...", kind)
     df_validos, df_invalidos = transform_clientes(
         data.clientes, estado_fallback=config.estado_id)
 
@@ -173,13 +180,13 @@ def run_clientes(config: RunConfig) -> Summary:
             drop=True)
         removed = before - len(df_validos)
         if removed:
-            log.info("%d cliente(s) inativo(s) excluído(s) "
-                     "(use 'todos os clientes' para incluir).", removed)
+            log.info("%d %s(es) inativo(s) excluído(s) "
+                     "(use 'todos os clientes' para incluir).", removed, rotulo)
 
     df_autorizados = transform_autorizados(
         data.autorizados, set(df_validos["codigoCliente"].astype(str)))
 
-    path = _output_path(config, "planilha_clientes")
+    path = _output_path(config, f"planilha_{kind}")
     log.info("Gerando %s ...", os.path.basename(path))
     wb = writer.build_clientes_workbook(df_validos, df_autorizados,
                                         df_invalidos)
@@ -190,18 +197,28 @@ def run_clientes(config: RunConfig) -> Summary:
         fn = getattr(vc, "validate_workbook", None)
         s.post_validation = fn(path) if fn else {}
     except Exception as e:
-        log.warning("Validador de clientes não executado: %s", e)
+        log.warning("Validador de %s não executado: %s", kind, e)
         s.post_validation = {"ok": None, "errors": []}
 
     s.output_path = path
     s.counts = {
-        "clientes": len(df_validos),
+        kind: len(df_validos),
         "autorizados": len(df_autorizados),
-        "clientesInvalidos": len(df_invalidos),
+        f"{kind}Invalidos": len(df_invalidos),
     }
     s.invalidos = len(df_invalidos)
     s.elapsed = time.time() - t0
-    log.info("Concluído em %.1fs — %d cliente(s) válido(s), %d inválido(s), "
-             "%d autorizado(s).", s.elapsed, len(df_validos), s.invalidos,
-             len(df_autorizados))
+    log.info("Concluído em %.1fs — %d %s(es) válido(s), %d inválido(s), "
+             "%d autorizado(s).", s.elapsed, len(df_validos), rotulo,
+             s.invalidos, len(df_autorizados))
     return s
+
+
+def run_clientes(config: RunConfig) -> Summary:
+    """Gera a planilha SEPARADA de clientes."""
+    return _run_cadastro(config, "clientes")
+
+
+def run_fornecedores(config: RunConfig) -> Summary:
+    """Gera a planilha SEPARADA de fornecedores (mesmo layout de clientes)."""
+    return _run_cadastro(config, "fornecedores")

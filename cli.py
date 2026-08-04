@@ -6,6 +6,7 @@ Exemplos:
   python cli.py --erp linear --dbtype mysql --host localhost --database cliente \
       --user root --password super --numero-loja 1 --estado MG
   python cli.py --erp linear ... --clientes
+  python cli.py --erp generic ... --queries-json perfil.json --fornecedores
   python cli.py --erp generic --dbtype sqlite --database demo.db \
       --queries-json perfil_queries.json --remap-pesaveis
 """
@@ -32,9 +33,13 @@ def main():
     p.add_argument("--estado", default="MG")
     p.add_argument("--filtro-ativo", default="loja_selecionada")
     p.add_argument("--queries-json", default=None,
-                   help="JSON {aba: sql} p/ modo genérico (+ chave clientes)")
+                   help="JSON {aba: sql} p/ modo genérico "
+                        "(+ chaves clientes e fornecedores)")
     p.add_argument("--clientes", action="store_true",
-                   help="gera a planilha SEPARADA de clientes/fornecedores")
+                   help="gera a planilha SEPARADA de clientes")
+    p.add_argument("--fornecedores", action="store_true",
+                   help="gera a planilha SEPARADA de fornecedores "
+                        "(mesmo layout de clientes)")
     p.add_argument("--remap-pesaveis", action="store_true")
     p.add_argument("--todos-produtos", action="store_true")
     p.add_argument("--todos-estoques", action="store_true")
@@ -46,11 +51,12 @@ def main():
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-    queries, clientes_query = {}, ""
+    queries, clientes_query, fornecedores_query = {}, "", ""
     if args.queries_json:
         with open(args.queries_json, encoding="utf-8") as f:
             data = json.load(f)
         clientes_query = data.pop("clientes", "")
+        fornecedores_query = data.pop("fornecedores", "")
         queries = data
 
     connection = {"dbtype": args.dbtype, "host": args.host, "port": args.port,
@@ -61,7 +67,8 @@ def main():
 
     config = RunConfig(
         connection=connection, erp=args.erp, queries=queries,
-        clientes_query=clientes_query, numero_loja=args.numero_loja,
+        clientes_query=clientes_query, fornecedores_query=fornecedores_query,
+        numero_loja=args.numero_loja,
         estado_id=args.estado.upper()[:2], filtro_ativo=args.filtro_ativo,
         todos_produtos=args.todos_produtos, todos_estoques=args.todos_estoques,
         todos_clientes=args.todos_clientes, remap_pesaveis=args.remap_pesaveis,
@@ -70,8 +77,16 @@ def main():
 
     from core import pipeline
     try:
-        summary = (pipeline.run_clientes(config) if args.clientes
-                   else pipeline.run_produtos(config))
+        if args.clientes and args.fornecedores:
+            print("\nERRO: use --clientes OU --fornecedores, não os dois "
+                  "(cada um gera um arquivo).", file=sys.stderr)
+            sys.exit(1)
+        if args.clientes:
+            summary = pipeline.run_clientes(config)
+        elif args.fornecedores:
+            summary = pipeline.run_fornecedores(config)
+        else:
+            summary = pipeline.run_produtos(config)
     except ConversionError as e:
         print(f"\nERRO: {e}", file=sys.stderr)
         sys.exit(1)

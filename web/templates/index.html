@@ -7,7 +7,7 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <style>
   body { background:#f4f6f9; }
-  .sql-area { font-family: Consolas, monospace; font-size:.85rem; min-height:260px; }
+  textarea.sql-area { font-family: Consolas, monospace; font-size:.85rem; min-height:520px; }
   #log { font-family: Consolas, monospace; font-size:.8rem; background:#111827; color:#d1e7dd;
          min-height:160px; max-height:280px; overflow-y:auto; white-space:pre-wrap; border-radius:6px; padding:.6rem; }
   .table-preview { font-size:.75rem; }
@@ -88,7 +88,7 @@
           <label class="form-check-label small" for="remap_pesaveis">Remapear pesáveis → EAN (aba codigosAlterados)</label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_produtos">
           <label class="form-check-label small" for="todos_produtos">Incluir produtos inativos</label></div>
-        <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_estoques">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_estoques" checked>
           <label class="form-check-label small" for="todos_estoques">Manter estoque negativo</label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" id="todos_clientes">
           <label class="form-check-label small" for="todos_clientes">Incluir clientes inativos</label></div>
@@ -102,6 +102,7 @@
       <div class="card-body py-2 d-grid gap-2">
         <button id="btnGen" class="btn btn-success" onclick="generate('produtos')">Gerar planilha de PRODUTOS</button>
         <button id="btnGenCli" class="btn btn-outline-success" onclick="generate('clientes')">Gerar planilha de CLIENTES</button>
+        <button id="btnGenForn" class="btn btn-outline-success" onclick="generate('fornecedores')">Gerar planilha de FORNECEDORES</button>
         <a id="btnDownload" class="btn btn-warning d-none" href="#">⬇ Baixar planilha gerada</a>
         <a class="btn btn-sm btn-outline-secondary" href="/api/template">Template vazio (produtos)</a>
       </div>
@@ -116,7 +117,8 @@
           {% for s in sheets %}
           <li class="nav-item"><a class="nav-link {{'active' if loop.first}}" data-bs-toggle="tab" href="#tab-{{s}}" data-sheet="{{s}}">{{s}}</a></li>
           {% endfor %}
-          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-clientes" data-sheet="clientes">Clientes/Fornec.</a></li>
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-clientes" data-sheet="clientes">Clientes</a></li>
+          <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-fornecedores" data-sheet="fornecedores">Fornecedores</a></li>
           <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-explorar" data-sheet="">Explorar banco</a></li>
           <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-sandbox" data-sheet="">Sandbox SQL</a></li>
         </ul>
@@ -127,6 +129,7 @@
               <textarea class="form-control sql-area" id="sql-{{s}}" spellcheck="false">{{ sample_sql[s] }}</textarea>
               <div class="mt-2 d-flex gap-2">
                 <button class="btn btn-sm btn-outline-primary" onclick="preview('{{s}}')">Preview (20 linhas)</button>
+                <button class="btn btn-sm btn-success d-none" id="btnSave-{{s}}" onclick="saveSql('{{s}}')">Salvar alterações</button>
                 <span class="small align-self-center" id="pvinfo-{{s}}"></span>
               </div>
               <div class="mt-2 table-responsive" id="pv-{{s}}"></div>
@@ -134,13 +137,24 @@
           </div>
           {% endfor %}
           <div class="tab-pane fade" id="tab-clientes">
-            <div class="alert alert-info py-1 small mb-2">A planilha de <b>clientes/fornecedores é um arquivo separado</b> da planilha principal de produtos.</div>
+            <div class="alert alert-info py-1 small mb-2">A planilha de <b>clientes é um arquivo separado</b> da planilha principal de produtos.</div>
             <textarea class="form-control sql-area" id="sql-clientes" spellcheck="false">{{ clientes_sample_sql }}</textarea>
             <div class="mt-2 d-flex gap-2">
               <button class="btn btn-sm btn-outline-primary" onclick="preview('clientes')">Preview (20 linhas)</button>
+              <button class="btn btn-sm btn-success d-none" id="btnSave-clientes" onclick="saveSql('clientes')">Salvar alterações</button>
               <span class="small align-self-center" id="pvinfo-clientes"></span>
             </div>
             <div class="mt-2 table-responsive" id="pv-clientes"></div>
+          </div>
+          <div class="tab-pane fade" id="tab-fornecedores">
+            <div class="alert alert-info py-1 small mb-2"><b>Mesmo layout da planilha de clientes</b>, em <b>arquivo separado</b>: escreva aqui o SELECT dos fornecedores.</div>
+            <textarea class="form-control sql-area" id="sql-fornecedores" spellcheck="false">{{ clientes_sample_sql }}</textarea>
+            <div class="mt-2 d-flex gap-2">
+              <button class="btn btn-sm btn-outline-primary" onclick="preview('fornecedores')">Preview (20 linhas)</button>
+              <button class="btn btn-sm btn-success d-none" id="btnSave-fornecedores" onclick="saveSql('fornecedores')">Salvar alterações</button>
+              <span class="small align-self-center" id="pvinfo-fornecedores"></span>
+            </div>
+            <div class="mt-2 table-responsive" id="pv-fornecedores"></div>
           </div>
           <div class="tab-pane fade" id="tab-explorar">
             <div class="d-flex gap-2 mb-2">
@@ -148,6 +162,7 @@
               <select id="genSheet" class="form-select form-select-sm" style="width:auto">
                 {% for s in sheets %}<option value="{{s}}">{{s}}</option>{% endfor %}
                 <option value="clientes">clientes</option>
+                <option value="fornecedores">fornecedores</option>
               </select>
               <button class="btn btn-sm btn-outline-success" onclick="genSelect()">Gerar SELECT da tabela selecionada → aba</button>
             </div>
@@ -214,7 +229,9 @@ function log(msg, cls='') {
   el.scrollTop = el.scrollHeight;
 }
 
-function onErpChange() {
+// keepConn=true preserva a conexão já carregada (perfil) em vez de aplicar
+// o tipo de banco/porta default do ERP.
+function onErpChange(keepConn) {
   const opt = $('erp').selectedOptions[0];
   const isGeneric = opt.value === 'generic';
   const caps = (opt.dataset.caps||'').split(',');
@@ -223,14 +240,17 @@ function onErpChange() {
     const tab = document.querySelector(`#sqltabs a[data-sheet="${s}"]`);
     tab.parentElement.classList.toggle('d-none', !isGeneric);
   });
-  const cliTab = document.querySelector('#sqltabs a[data-sheet="clientes"]');
-  cliTab.parentElement.classList.toggle('d-none', !isGeneric && !caps.includes('clientes'));
+  ['clientes','fornecedores'].forEach(k => {
+    const tab = document.querySelector(`#sqltabs a[data-sheet="${k}"]`);
+    tab.parentElement.classList.toggle('d-none', !isGeneric && !caps.includes(k));
+  });
   $('btnGenCli').disabled = !caps.includes('clientes');
+  $('btnGenForn').disabled = !caps.includes('fornecedores');
   $('filtro_wrap').classList.toggle('d-none', opt.value !== 'linear');
   $('database_fiscal').classList.toggle('d-none', opt.value !== 'gedoor');
   // pré-seleciona o tipo de banco do ERP
   const dbts = (opt.dataset.dbtypes||'').split(',');
-  if (dbts.length && dbts[0]) { $('dbtype').value = dbts[0]; $('port').value = DEFAULT_PORTS[dbts[0]]||''; }
+  if (!keepConn && dbts.length && dbts[0]) { $('dbtype').value = dbts[0]; $('port').value = DEFAULT_PORTS[dbts[0]]||''; }
   if (!isGeneric) new bootstrap.Tab(document.querySelector('#sqltabs a[data-sheet=""]')).show();
   else new bootstrap.Tab(document.querySelector(`#sqltabs a[data-sheet="${SHEETS[0]}"]`)).show();
 }
@@ -248,6 +268,21 @@ function renderTable(target, cols, rows) {
   rows.forEach(r => { h += '<tr>'; cols.forEach(c => h += `<td>${r[c] ?? ''}</td>`); h += '</tr>'; });
   target.innerHTML = h + '</tbody></table>';
 }
+
+/* ------- "Salvar alterações": só aparece quando o SQL mudou ------- */
+const SQL_KEYS = SHEETS.concat(['clientes','fornecedores']);
+const sqlBaseline = {};   // último SQL salvo/carregado, por aba
+
+function refreshSaveBtn(key) {
+  const btn = $('btnSave-'+key), area = $('sql-'+key);
+  if (!btn || !area) return;
+  btn.classList.toggle('d-none', area.value === sqlBaseline[key]);
+}
+function markSqlSaved() {   // baseline = estado atual (nada pendente)
+  SQL_KEYS.forEach(k => { const a = $('sql-'+k); if (a) sqlBaseline[k] = a.value; refreshSaveBtn(k); });
+}
+async function saveSql(key) { await saveProfile(); }   // grava o perfil inteiro
+SQL_KEYS.forEach(k => { const a = $('sql-'+k); if (a) a.addEventListener('input', () => refreshSaveBtn(k)); });
 
 async function preview(sheet) {
   const info = $('pvinfo-'+sheet); info.textContent = 'Executando...';
@@ -300,6 +335,7 @@ async function genSelect() {
                                               table: selectedTable.table, schema: selectedTable.schema});
   if (!r.ok) return alert(r.message);
   $('sql-'+sheet).value = r.sql;
+  refreshSaveBtn(sheet);   // SELECT gerado por código também conta como mudança
   new bootstrap.Tab(document.querySelector(`#sqltabs a[data-sheet="${sheet}"]`)).show();
 }
 
@@ -316,14 +352,18 @@ function showSummary(s) {
   $('summary').classList.remove('d-none');
 }
 
+const GEN_URL = {produtos:'/api/generate', clientes:'/api/generate-clientes',
+                 fornecedores:'/api/generate-fornecedores'};
+
 async function generate(kind) {
-  $('btnGen').disabled = $('btnGenCli').disabled = true;
+  $('btnGen').disabled = $('btnGenCli').disabled = $('btnGenForn').disabled = true;
   $('btnDownload').classList.add('d-none');
   $('summary').classList.add('d-none');
   log(`\n===== Gerando planilha de ${kind.toUpperCase()} =====`);
   const body = {connection:conn(), erp:$('erp').value, options:options(),
-                queries:queries(), clientes_query:$('sql-clientes').value};
-  const r = await api(kind==='produtos' ? '/api/generate' : '/api/generate-clientes', body);
+                queries:queries(), clientes_query:$('sql-clientes').value,
+                fornecedores_query:$('sql-fornecedores').value};
+  const r = await api(GEN_URL[kind], body);
   if (!r.ok) { log('ERRO: ' + (r.message||'?')); resetBtns(); return; }
   const es = new EventSource('/api/stream/' + r.job_id);
   es.onmessage = ev => { const d = JSON.parse(ev.data); if (d.line) log(d.line); };
@@ -343,7 +383,7 @@ async function generate(kind) {
 }
 function resetBtns() {
   $('btnGen').disabled = false;
-  onErpChange(); // reabilita btnGenCli conforme capacidade
+  onErpChange(true); // reabilita btnGenCli/btnGenForn sem mexer na conexão
 }
 
 /* ---------------- perfis ---------------- */
@@ -363,23 +403,28 @@ async function loadProfile() {
   $('database_fiscal').value = c.database_fiscal || '';
   SHEETS.forEach(s => { if ((p.queries||{})[s]) $('sql-'+s).value = p.queries[s]; });
   if (p.clientes_query) $('sql-clientes').value = p.clientes_query;
+  if (p.fornecedores_query) $('sql-fornecedores').value = p.fornecedores_query;
   const o = p.options||{};
   if (o.numero_loja) $('numero_loja').value = o.numero_loja;
   if (o.estado_id) $('estado_id').value = o.estado_id;
   if (o.filtro_ativo) $('filtro_ativo').value = o.filtro_ativo;
   ['remap_pesaveis','todos_produtos','todos_estoques','todos_clientes'].forEach(k=>{ $(k).checked = !!o[k]; });
-  onErpChange();
+  onErpChange(true);   // não sobrescrever dbtype/porta salvos no perfil
+  markSqlSaved();
   log('Perfil "'+name+'" carregado.');
 }
-async function saveProfile() {
+async function saveProfile() {   // devolve true quando salvou
   const name = prompt('Nome do perfil:', $('profile').value || '');
-  if (!name) return;
+  if (!name) return false;
   const r = await api('/api/profiles', {name, erp:$('erp').value, connection:conn(),
-    queries:queries(), clientes_query:$('sql-clientes').value, options:options(),
+    queries:queries(), clientes_query:$('sql-clientes').value,
+    fornecedores_query:$('sql-fornecedores').value, options:options(),
     save_password: $('save_password').checked});
-  if (!r.ok) return alert(r.message);
+  if (!r.ok) { alert(r.message); return false; }
   await refreshProfiles(); $('profile').value = name;
+  markSqlSaved();
   log('Perfil "'+name+'" salvo' + ($('save_password').checked?' (com senha).':' (sem senha).'));
+  return true;
 }
 async function deleteProfile() {
   const name = $('profile').value; if (!name) return;
@@ -388,7 +433,7 @@ async function deleteProfile() {
   refreshProfiles();
 }
 
-refreshProfiles(); onErpChange();
+refreshProfiles(); onErpChange(); markSqlSaved();
 </script>
 </body>
 </html>

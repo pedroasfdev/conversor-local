@@ -28,7 +28,7 @@ def _strip_last_comma(body: str) -> str:
 def suggest_select(sheet: str, source_columns: list[str], table: str = "t",
                    schema_name: str | None = None) -> dict:
     """Monta um rascunho de SELECT casando colunas da origem com o destino."""
-    if sheet == "clientes":
+    if sheet in ("clientes", "fornecedores"):   # mesmo layout
         target_cols = schema.CLIENTES_COLUMNS
         required = set(schema.CLIENTES_REQUIRED)
     else:

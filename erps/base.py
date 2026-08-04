@@ -55,7 +55,7 @@ class Extractor(ABC):
       name          — identificador (ex.: "linear")
       label         — nome exibido na interface
       dbtypes       — tipos de banco aceitos (informativo p/ interface)
-      capabilities  — subconjunto de {"produtos", "clientes"}
+      capabilities  — subconjunto de {"produtos", "clientes", "fornecedores"}
     """
     name: str = ""
     label: str = ""
@@ -82,7 +82,14 @@ class Extractor(ABC):
     def extract_clientes(self) -> ClientesData:
         raise NotSupported(
             f"O ERP '{self.label or self.name}' não suporta extração de "
-            "clientes/fornecedores.")
+            "clientes.")
+
+    def extract_fornecedores(self) -> ClientesData:
+        """Mesmo layout de ClientesData — a planilha de fornecedores é igual
+        à de clientes, só sai em arquivo separado."""
+        raise NotSupported(
+            f"O ERP '{self.label or self.name}' não suporta extração de "
+            "fornecedores.")
 
     @classmethod
     def info(cls) -> dict:

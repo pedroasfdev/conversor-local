@@ -68,8 +68,10 @@ def _run_job(job_id: str, config: RunConfig, kind: str):
         lg.addHandler(handler)
     try:
         from core import pipeline
-        summary = (pipeline.run_produtos(config) if kind == "produtos"
-                   else pipeline.run_clientes(config))
+        runner = {"produtos": pipeline.run_produtos,
+                  "clientes": pipeline.run_clientes,
+                  "fornecedores": pipeline.run_fornecedores}[kind]
+        summary = runner(config)
         job["summary"] = summary.to_dict()
         job["path"] = summary.output_path
     except ValidationFailed as e:
@@ -93,6 +95,7 @@ def _make_config(data: dict) -> RunConfig:
         erp=data.get("erp") or "generic",
         queries=data.get("queries") or {},
         clientes_query=data.get("clientes_query") or "",
+        fornecedores_query=data.get("fornecedores_query") or "",
         numero_loja=int(opts.get("numero_loja") or 1),
         estado_id=(opts.get("estado_id") or "MG")[:2].upper(),
         filtro_ativo=opts.get("filtro_ativo") or "loja_selecionada",
@@ -151,7 +154,7 @@ def api_preview():
     try:
         eng = db.make_engine(data["connection"])
         cols, rows, total = db.run_query_preview(eng, data["sql"])
-        if sheet == "clientes":
+        if sheet in ("clientes", "fornecedores"):
             expected = schema.CLIENTES_COLUMNS
             required = set(schema.CLIENTES_REQUIRED)
         else:
@@ -230,7 +233,8 @@ def api_suggest_select():
 
 
 # --------------------------------------------------------------------------- #
-# Geração (produtos = planilha principal; clientes = planilha separada)
+# Geração (produtos = planilha principal; clientes e fornecedores = uma
+# planilha separada cada, mesmo layout)
 # --------------------------------------------------------------------------- #
 @app.route("/api/generate", methods=["POST"])
 def api_generate():
@@ -240,6 +244,11 @@ def api_generate():
 @app.route("/api/generate-clientes", methods=["POST"])
 def api_generate_clientes():
     return _start_job("clientes")
+
+
+@app.route("/api/generate-fornecedores", methods=["POST"])
+def api_generate_fornecedores():
+    return _start_job("fornecedores")
 
 
 @app.route("/api/stream/<job_id>")
@@ -322,6 +331,7 @@ def api_save_profile():
         "connection": dict(data.get("connection") or {}),
         "queries": data.get("queries") or {},
         "clientes_query": data.get("clientes_query") or "",
+        "fornecedores_query": data.get("fornecedores_query") or "",
         "options": data.get("options") or {},
     }
     if not data.get("save_password"):

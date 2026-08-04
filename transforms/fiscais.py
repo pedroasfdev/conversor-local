@@ -49,10 +49,11 @@ def transform_fiscais(df: pd.DataFrame, config: RunConfig) -> pd.DataFrame:
 
     df["cstIcms"] = col("cstIcms").apply(_cst)
 
-    # alíquotas — zeradas para CST 40/41/60
+    # alíquotas — zeradas para CST 40/41/60; vazias quando a origem não informa
+    # (ex.: Simples Nacional, em que o CSOSN dispensa alíquota de ICMS)
     zera = df["cstIcms"].isin(schema.CST_ZERA_ALIQUOTA)
     for colname in ("aliquotaOriginal", "aliquotaEfetiva"):
-        vals = col(colname).apply(lambda v: c.format_decimal(v, "0,00"))
+        vals = col(colname).apply(lambda v: c.format_decimal(v, ""))
         df[colname] = vals.mask(zera, "0,00")
 
     for colname in ("reducao", "aliquotaIBPTFederal", "aliquotaIBPTEstadual",

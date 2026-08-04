@@ -15,9 +15,11 @@ class RunConfig:
     # ERP: "generic" (SQL por aba) ou um dos registrados (linear, xkey, ...)
     erp: str = "generic"
 
-    # Modo genérico: SQL por aba de produtos e SQL de clientes
+    # Modo genérico: SQL por aba de produtos, SQL de clientes e SQL de
+    # fornecedores (mesmo layout de planilha, arquivos separados)
     queries: dict = field(default_factory=dict)          # {aba: sql}
     clientes_query: str = ""
+    fornecedores_query: str = ""
 
     # Parâmetros de negócio
     numero_loja: int = 1

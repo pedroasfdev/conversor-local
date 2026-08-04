@@ -28,7 +28,7 @@ class GenericExtractor(Extractor):
     name = "generic"
     label = "Genérico (SQL por aba)"
     dbtypes = ("postgresql", "mysql", "sqlserver", "firebird", "sqlite")
-    capabilities = frozenset({"produtos", "clientes"})
+    capabilities = frozenset({"produtos", "clientes", "fornecedores"})
 
     def _run_sheet(self, sheet: str, sql: str) -> pd.DataFrame:
         df = schema.canonicalize_columns(self.q(sql))
@@ -52,16 +52,25 @@ class GenericExtractor(Extractor):
             frames[field] = self._run_sheet(sheet, sql)
         return RawData(**frames)
 
-    def extract_clientes(self) -> ClientesData:
-        sql = (self.config.clientes_query or "").strip()
+    def _run_cadastro(self, rotulo: str, sql: str) -> ClientesData:
+        """Clientes e fornecedores usam o MESMO layout — só o SQL difere."""
+        sql = (sql or "").strip()
         if not sql:
-            raise ExtractionError("Consulta SQL de clientes não informada.")
+            raise ExtractionError(
+                f"Consulta SQL de {rotulo.lower()} não informada.")
         df = self.q(sql)
         required = set(schema.CLIENTES_REQUIRED)
         missing = sorted(required - set(df.columns))
         if missing:
             raise ExtractionError(
-                "Clientes: a consulta não retornou coluna(s) "
+                f"{rotulo}: a consulta não retornou coluna(s) "
                 f"obrigatória(s): {', '.join(missing)}")
-        self.log.info("Clientes: %d linha(s) extraída(s).", len(df))
+        self.log.info("%s: %d linha(s) extraída(s).", rotulo, len(df))
         return ClientesData(clientes=df)
+
+    def extract_clientes(self) -> ClientesData:
+        return self._run_cadastro("Clientes", self.config.clientes_query)
+
+    def extract_fornecedores(self) -> ClientesData:
+        return self._run_cadastro("Fornecedores",
+                                  self.config.fornecedores_query)

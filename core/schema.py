@@ -282,7 +282,8 @@ SAMPLE_SQL = {
 }
 
 CLIENTES_SAMPLE_SQL = (
-    "-- Uma linha por cliente E por fornecedor (UNION ALL). Regras:\n"
+    "-- Uma linha por cadastro (clientes e fornecedores usam este MESMO\n"
+    "-- layout, cada um na sua aba e gerando um arquivo separado). Regras:\n"
     "-- tipoPessoa: 1=fisica, 2=juridica | regime: 1 simples (padrao), 2 LP, 3 LR, 4 MEI\n"
     "SELECT\n"
     "    id            AS codigoCliente,\n"

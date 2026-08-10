@@ -56,11 +56,7 @@
         <input id="database" class="form-control form-control-sm mb-1" placeholder="Banco / arquivo .FDB">
         <input id="database_fiscal" class="form-control form-control-sm mb-1 d-none" placeholder="Banco FISCAL (.FDB) — GEDOOR">
         <input id="user" class="form-control form-control-sm mb-1" placeholder="Usuário">
-        <input id="password" type="password" class="form-control form-control-sm mb-2" placeholder="Senha">
-        <div class="form-check form-check-sm mb-2">
-          <input class="form-check-input" type="checkbox" id="save_password">
-          <label class="form-check-label small" for="save_password">Salvar senha no perfil</label>
-        </div>
+        <input id="password" type="text" class="form-control form-control-sm mb-2" placeholder="Senha">
         <button class="btn btn-sm btn-primary w-100" onclick="testConn()">Testar conexão</button>
         <div id="connmsg" class="small mt-1"></div>
       </div>
@@ -419,11 +415,11 @@ async function saveProfile() {   // devolve true quando salvou
   const r = await api('/api/profiles', {name, erp:$('erp').value, connection:conn(),
     queries:queries(), clientes_query:$('sql-clientes').value,
     fornecedores_query:$('sql-fornecedores').value, options:options(),
-    save_password: $('save_password').checked});
+    save_password: true});
   if (!r.ok) { alert(r.message); return false; }
   await refreshProfiles(); $('profile').value = name;
   markSqlSaved();
-  log('Perfil "'+name+'" salvo' + ($('save_password').checked?' (com senha).':' (sem senha).'));
+  log('Perfil "'+name+'" salvo (com senha).');
   return true;
 }
 async function deleteProfile() {

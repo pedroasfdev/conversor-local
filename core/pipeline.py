@@ -84,7 +84,10 @@ def run_produtos(config: RunConfig) -> Summary:
     extractor = _build_extractor(config)
 
     log.info("Extraindo dados do ERP '%s'...", config.erp)
-    raw = extractor.extract_produtos()
+    try:
+        raw = extractor.extract_produtos()
+    finally:
+        extractor.engine.dispose()   # não deixa conexão para o GC fechar
 
     log.info("Transformando abas...")
     df_dados, df_invalidos = transform_dados(raw.produtos)
@@ -167,8 +170,11 @@ def _run_cadastro(config: RunConfig, kind: str) -> Summary:
             f"O ERP '{config.erp}' não suporta extração de {kind}.")
 
     log.info("Extraindo %s do ERP '%s'...", kind, config.erp)
-    data = (extractor.extract_clientes() if kind == "clientes"
-            else extractor.extract_fornecedores())
+    try:
+        data = (extractor.extract_clientes() if kind == "clientes"
+                else extractor.extract_fornecedores())
+    finally:
+        extractor.engine.dispose()   # não deixa conexão para o GC fechar
 
     log.info("Transformando e validando %s...", kind)
     df_validos, df_invalidos = transform_clientes(

@@ -152,8 +152,8 @@ def api_preview():
     data = request.get_json(force=True)
     sheet = data.get("sheet", "dados")
     try:
-        eng = db.make_engine(data["connection"])
-        cols, rows, total = db.run_query_preview(eng, data["sql"])
+        with db.engine_for(data["connection"]) as eng:
+            cols, rows, total = db.run_query_preview(eng, data["sql"])
         if sheet in ("clientes", "fornecedores"):
             expected = schema.CLIENTES_COLUMNS
             required = set(schema.CLIENTES_REQUIRED)
@@ -182,8 +182,8 @@ def api_run_sql():
     data = request.get_json(force=True)
     limit = min(int(data.get("limit") or 100), 1000)
     try:
-        eng = db.make_engine(data["connection"])
-        cols, rows = db.run_query_rows(eng, data["sql"], limit=limit)
+        with db.engine_for(data["connection"]) as eng:
+            cols, rows = db.run_query_rows(eng, data["sql"], limit=limit)
         rows = [{c: ("" if v is None else str(v)) for c, v in r.items()}
                 for r in rows]
         return jsonify({"ok": True, "columns": cols, "rows": rows})
@@ -194,8 +194,8 @@ def api_run_sql():
 @app.route("/api/inspect/tables", methods=["POST"])
 def api_inspect_tables():
     try:
-        eng = db.make_engine(request.get_json(force=True)["connection"])
-        return jsonify(db.inspect_tables(eng))
+        with db.engine_for(request.get_json(force=True)["connection"]) as eng:
+            return jsonify(db.inspect_tables(eng))
     except Exception as e:  # noqa: BLE001
         return jsonify({"ok": False, "message": str(e)})
 
@@ -204,9 +204,9 @@ def api_inspect_tables():
 def api_inspect_columns():
     data = request.get_json(force=True)
     try:
-        eng = db.make_engine(data["connection"])
-        return jsonify(db.inspect_columns(eng, data["table"],
-                                          data.get("schema")))
+        with db.engine_for(data["connection"]) as eng:
+            return jsonify(db.inspect_columns(eng, data["table"],
+                                              data.get("schema")))
     except Exception as e:  # noqa: BLE001
         return jsonify({"ok": False, "message": str(e)})
 
@@ -215,8 +215,9 @@ def api_inspect_columns():
 def api_inspect_sample():
     data = request.get_json(force=True)
     try:
-        eng = db.make_engine(data["connection"])
-        return jsonify(db.sample_table(eng, data["table"], data.get("schema")))
+        with db.engine_for(data["connection"]) as eng:
+            return jsonify(db.sample_table(eng, data["table"],
+                                           data.get("schema")))
     except Exception as e:  # noqa: BLE001
         return jsonify({"ok": False, "message": str(e)})
 

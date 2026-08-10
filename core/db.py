@@ -7,6 +7,8 @@ Camada única de acesso a banco (SQLAlchemy) para todos os dialetos.
 - Execução de SQL com guarda "somente SELECT/WITH" e streaming opcional
 - Introspecção leve (metadados do catálogo, não os dados)
 """
+import contextlib
+import os
 import re
 import unicodedata
 from urllib.parse import quote_plus
@@ -30,11 +32,52 @@ def _pg_driver() -> str:
         return "pg8000"
 
 
+_FB_CLIENT_CANDIDATES = (
+    os.path.expanduser("~/.local/lib/firebird/libfbclient.so.2"),
+    "/usr/lib/x86_64-linux-gnu/libfbclient.so.2",
+    "/usr/lib/libfbclient.so.2",
+)
+
+
+def _fb_configure_client() -> None:
+    """Aponta o firebird-driver para a libfbclient nativa.
+
+    O driver Python precisa da lib cliente (ao contrário do DBeaver, que usa
+    JDBC). Quando ela não está instalada no sistema (sem root), usa-se a cópia
+    em ~/.local/lib/firebird ou o caminho em FIREBIRD_CLIENT_LIB.
+    """
+    from firebird.driver import driver_config
+
+    if driver_config.fb_client_library.value:
+        return
+    paths = (os.environ.get("FIREBIRD_CLIENT_LIB"),) + _FB_CLIENT_CANDIDATES
+    for path in paths:
+        if path and os.path.exists(path):
+            _fb_preload_deps(os.path.dirname(path))
+            driver_config.fb_client_library.value = path
+            return
+
+
+def _fb_preload_deps(libdir: str) -> None:
+    """Carrega as dependências que estão ao lado da libfbclient (ex.: libtommath
+    quando a lib foi copiada para um diretório fora do ld.so.cache)."""
+    import ctypes
+    import glob
+
+    for dep in glob.glob(os.path.join(libdir, "libtommath.so.*")):
+        try:
+            ctypes.CDLL(dep, mode=ctypes.RTLD_GLOBAL)
+            return
+        except OSError:
+            continue
+
+
 def _fb_driver() -> str:
     """firebird-driver se importável, senão fdb (versões novas do
     sqlalchemy-firebird não registram mais o dialeto firebird+fdb)."""
     try:
         import firebird.driver  # noqa: F401
+        _fb_configure_client()
         return "firebird"
     except Exception:
         return "fdb"
@@ -57,11 +100,15 @@ def build_url(cfg: dict):
     if dbtype == "firebird":
         # "database" é o caminho do arquivo .FDB. URL.create preserva o
         # caminho verbatim (não quebra com espaços/contrabarra).
+        # charset: bancos de ERP costumam ter colunas CHARACTER SET NONE com
+        # bytes latin1 — ler como UTF8 (default do driver) estoura
+        # UnicodeDecodeError. WIN1252 lê qualquer byte desses cadastros.
         from sqlalchemy.engine import URL
         return URL.create(
             f"firebird+{_fb_driver()}", username=cfg.get("user", ""),
             password=cfg.get("password", ""), host=host,
             port=int(port or 3050), database=str(db),
+            query={"charset": cfg.get("charset") or "WIN1252"},
         )
     if dbtype == "sqlite":
         return f"sqlite:///{db}"
@@ -71,6 +118,7 @@ def build_url(cfg: dict):
 def make_engine(cfg: dict):
     dbtype = cfg.get("dbtype")
     connect_args = {}
+    kwargs = {}
     if dbtype == "postgresql":
         connect_args = ({"connect_timeout": 5} if _pg_driver() == "psycopg2"
                         else {"timeout": 5})
@@ -78,8 +126,29 @@ def make_engine(cfg: dict):
         connect_args = {"connect_timeout": 5}
     elif dbtype == "sqlserver":
         connect_args = {"login_timeout": 5, "timeout": 60}
+    elif dbtype == "firebird":
+        # NullPool: a conexão fecha ao sair do `with engine.connect()`, na MESMA
+        # thread que a abriu. Guardada no pool, ela acaba sendo finalizada pelo
+        # GC em outra thread e o __del__ do firebird-driver chama detach(),
+        # que trava o driver (o job de geração congela no meio de um read).
+        from sqlalchemy.pool import NullPool
+        kwargs["poolclass"] = NullPool
     return create_engine(build_url(cfg), pool_pre_ping=True,
-                         connect_args=connect_args)
+                         connect_args=connect_args, **kwargs)
+
+
+@contextlib.contextmanager
+def engine_for(cfg: dict):
+    """Engine de vida curta — descarta o pool ao final.
+
+    Sem isso cada request deixa um Engine órfão, e as conexões dele são
+    fechadas pelo coletor de lixo em qualquer thread, mais tarde.
+    """
+    eng = make_engine(cfg)
+    try:
+        yield eng
+    finally:
+        eng.dispose()
 
 
 def test_connection(cfg: dict) -> dict:

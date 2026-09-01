@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planilhas em massa — Conversor Avançado</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+  body { background:#f4f6f9; }
+  .card { box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .dropzone { border:2px dashed #b8c4d0; border-radius:8px; padding:1.1rem; text-align:center;
+              background:#fff; cursor:pointer; transition:.15s; }
+  .dropzone:hover, .dropzone.over { border-color:#206EA7; background:#eef5fb; }
+  .dropzone.loaded { border-style:solid; border-color:#198754; background:#f2fbf5; text-align:left; }
+  .table-preview { font-size:.74rem; white-space:nowrap; }
+  .table-preview th { position:sticky; top:0; background:#eef2f7; z-index:1; }
+  .preview-wrap { max-height:330px; overflow:auto; }
+  #log { font-family:Consolas, monospace; font-size:.8rem; background:#111827; color:#d1e7dd;
+         min-height:120px; max-height:240px; overflow-y:auto; white-space:pre-wrap;
+         border-radius:6px; padding:.6rem; }
+  .summary-card b { font-size:1.2rem; }
+  .col-type { font-size:.68rem; }
+  .rule-row select { font-size:.8rem; }
+  .chg-old { color:#b02a37; text-decoration:line-through; }
+  .chg-new { color:#146c43; font-weight:600; }
+  .profile-wrap { max-height:220px; overflow-y:auto; }
+</style>
+</head>
+<body>
+<nav class="navbar navbar-dark" style="background:#206EA7">
+  <div class="container-fluid">
+    <span class="navbar-brand">Planilhas em massa <small class="opacity-75">manipulação e merge</small></span>
+    <a class="btn btn-sm btn-outline-light" href="/">← Conversor (ERP → NovoAvanço)</a>
+  </div>
+</nav>
+
+<div class="container-fluid py-3">
+
+  <ul class="nav nav-tabs mb-3" id="maintabs">
+    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-processar">Processar</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-historico" onclick="loadHistory()">Histórico</a></li>
+  </ul>
+
+  <div class="tab-content">
+  <!-- ===================== PROCESSAR ===================== -->
+  <div class="tab-pane fade show active" id="tab-processar">
+
+    <div class="card mb-3">
+      <div class="card-header py-2 fw-bold">1. Operação</div>
+      <div class="card-body py-2">
+        <div class="row g-2 align-items-center">
+          <div class="col-md-4">
+            <select id="operation" class="form-select form-select-sm" onchange="onOperationChange()">
+              {% for o in operations %}<option value="{{o.name}}">{{o.label}}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-8"><span id="op-desc" class="small text-secondary"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header py-2 fw-bold">2. Planilhas</div>
+      <div class="card-body py-2">
+        <div class="row g-3" id="inputs"></div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header py-2 fw-bold">3. Configuração</div>
+      <div class="card-body py-2">
+        <div id="fields" class="row g-3"></div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-body py-2 d-flex gap-2 align-items-center flex-wrap">
+        <button id="btnRun" class="btn btn-success" onclick="run()">▶ Processar</button>
+        <span id="downloads" class="d-flex gap-2"></span>
+        <span id="runmsg" class="small text-danger"></span>
+      </div>
+    </div>
+
+    <div class="card mb-3 d-none" id="card-log">
+      <div class="card-header py-2 fw-bold">Log</div>
+      <div class="card-body py-2"><div id="log"></div></div>
+    </div>
+
+    <div class="card mb-3 d-none" id="card-result">
+      <div class="card-header py-2 fw-bold">Resultado</div>
+      <div class="card-body py-2">
+        <div id="stats" class="row g-2 mb-2"></div>
+        <div id="warnings"></div>
+        <div id="changes"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== HISTÓRICO ===================== -->
+  <div class="tab-pane fade" id="tab-historico">
+    <div class="card">
+      <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <span class="fw-bold">Histórico de processamentos</span>
+        <span>
+          <button class="btn btn-sm btn-outline-secondary" onclick="loadHistory()">Atualizar</button>
+          <button class="btn btn-sm btn-outline-danger" onclick="clearHistory()">Limpar</button>
+        </span>
+      </div>
+      <div class="card-body py-2">
+        <div id="history" class="table-responsive"></div>
+      </div>
+    </div>
+  </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>const OPERATIONS = {{ operations|tojson }};</script>
+<script src="/static/planilhas.js"></script>
+</body>
+</html>

@@ -179,19 +179,66 @@ transforms/  common.py (helpers únicos) · dados · eans · precos ·
 validation/  rules.py (pré-geração) · xlsx_validator.py ·
              xlsx_validator_clientes.py (validadores oficiais, pós-geração)
 output/      writer.py  → .xlsx dirigido pelo schema, abas condicionais
+planilhas/   loader.py  → leitura/detecção (xlsx, xls, csv, ods) com pandas
+             store.py   → datasets em memória, com TTL
+             operations/→ registro plugável de operações em massa
+             history.py → auditoria em SQLite
+             routes.py  → blueprint /planilhas
 web/         templates/index.html (interface Bootstrap 5 + SSE)
+             templates/planilhas.html + static/planilhas.js (2ª página)
 tools/       restore_manager.py
 profiles/    perfis por cliente (.json, fora do git)
 saida/       planilhas geradas (fora do git)
-tests/       80 testes pytest
+data/        planilhas.db — histórico do módulo /planilhas (fora do git)
+tests/       110 testes pytest
 app.py       Flask (rotas finas JSON + SSE)   ·   cli.py  CLI
 smoke_test.py  pipeline genérico contra SQLite de demonstração
 ```
+
+## Segunda página: manipulação em massa de planilhas (`/planilhas`)
+
+Independente do fluxo ERP → NovoAvanço. Para trabalho recorrente de migração
+em cima de planilhas prontas:
+
+- **Upload** por drag-and-drop de `.xlsx`, `.xlsm`, `.xls`, `.csv`, `.txt`,
+  `.ods`. Abas do Excel são listadas para escolha; separador e encoding de CSV
+  são detectados automaticamente, com override manual quando a detecção erra.
+- **Preview**: nome, tipo inferido (texto/número/data), vazios e distintos por
+  coluna, total de linhas, e amostra paginada **sob demanda** — o arquivo
+  inteiro nunca trafega para o browser.
+- **Substituição em massa por ID**: planilha A é atualizada com valores da
+  planilha B casando pelo ID, por N regras "coluna X em A ← coluna Y em B".
+  Normalização opcional do ID (trim / caixa). Linha sem correspondência
+  **mantém o valor original** e entra no relatório de não encontrados.
+  Saída: `.xlsx` atualizado + `.csv` dos IDs órfãos.
+- **A planilha baixada é o arquivo original**: para `.xlsx`/`.xlsm` o workbook
+  é aberto e só as células alteradas são reescritas, então as **outras abas**,
+  a formatação e as fórmulas do resto continuam lá. Em `.xls`/`.ods` todas as
+  abas são regravadas em `.xlsx` (a formatação se perde, as abas não).
+- **Histórico** em SQLite (`data/planilhas.db`) para auditoria simples.
+
+Código não é número: uma célula de texto com zeros à esquerda (`0099991`,
+CNPJ, EAN) é preservada como texto na leitura — do contrário o merge por ID
+quebraria silenciosamente.
+
+### Adicionar uma operação nova
+
+O tipo de operação é plugável. Crie `planilhas/operations/<nome>.py`,
+subclasse `Operation` declarando `inputs` (planilhas exigidas) e `fields`
+(campos do formulário: `column`, `bool`, `text`, `select`, `rules`),
+implemente `run(ctx) -> OperationResult` e chame `register()` no fim do
+arquivo — depois importe o módulo em `planilhas/operations/__init__.py`.
+Rota, template e JavaScript se adaptam sozinhos: o formulário é montado a
+partir da declaração.
+
+---
 
 ## Regras de ouro para manutenção
 
 - **Adicionar um ERP** = criar **um** arquivo em `erps/` com `@register`. Nenhum
   outro arquivo precisa ser editado (o registry varre o pacote).
+- **Adicionar uma operação em massa** = criar **um** arquivo em
+  `planilhas/operations/` e registrá-lo. Sem tocar em rota nem em frontend.
 - **Mudar layout, formato ou regra de conteúdo** = editar **apenas**
   `core/schema.py`. Ele dirige transforms, validação e writer.
 - **Nunca** passar informação entre camadas por variável de ambiente — tudo vai

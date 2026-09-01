@@ -4,6 +4,10 @@ pandas
 openpyxl
 unidecode
 
+# leitura de planilhas no módulo /planilhas (formatos além do .xlsx)
+xlrd              # .xls (Excel 97-2003)
+odfpy             # .ods (LibreOffice)
+
 # testes (dev)
 pytest
 

@@ -31,6 +31,11 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 app = Flask(__name__, template_folder="web/templates",
             static_folder="web/static")
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024   # upload de planilhas
+
+# Segunda página: manipulação em massa de planilhas (/planilhas)
+from planilhas.routes import bp as planilhas_bp  # noqa: E402
+app.register_blueprint(planilhas_bp)
 
 # jobs em memória: {id: {"queue": Queue, "done": bool, "summary": dict|None,
 #                        "path": str|None, "error": str|None, "ts": float}}

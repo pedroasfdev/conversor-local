@@ -4,6 +4,7 @@ __pycache__/
 venv/
 .venv/
 saida/
+data/
 profiles/*.json
 .env
 *.xlsx

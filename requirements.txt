@@ -1,4 +1,5 @@
 Flask
+gunicorn           # servidor WSGI usado no deploy (ver Dockerfile)
 SQLAlchemy>=2.0
 pandas
 openpyxl

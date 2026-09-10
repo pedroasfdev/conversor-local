@@ -48,13 +48,14 @@
         <select id="dbtype" class="form-select form-select-sm mb-2">
           <option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option>
           <option value="sqlserver">SQL Server</option><option value="firebird">Firebird</option>
+          <option value="oracle">Oracle</option>
           <option value="sqlite">SQLite</option>
         </select>
         <div class="row g-1">
           <div class="col-8"><input id="host" class="form-control form-control-sm mb-1" placeholder="Host" value="localhost"></div>
           <div class="col-4"><input id="port" class="form-control form-control-sm mb-1" placeholder="Porta"></div>
         </div>
-        <input id="database" class="form-control form-control-sm mb-1" placeholder="Banco / arquivo .FDB">
+        <input id="database" class="form-control form-control-sm mb-1" placeholder="Banco / .FDB / service Oracle">
         <input id="database_fiscal" class="form-control form-control-sm mb-1 d-none" placeholder="Banco FISCAL (.FDB) — GEDOOR">
         <input id="user" class="form-control form-control-sm mb-1" placeholder="Usuário">
         <input id="password" type="text" class="form-control form-control-sm mb-2" placeholder="Senha">
@@ -195,7 +196,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const SHEETS = {{ sheets|tojson }};
-const DEFAULT_PORTS = {postgresql:'5432', mysql:'3306', sqlserver:'1433', firebird:'3050', sqlite:''};
+const DEFAULT_PORTS = {postgresql:'5432', mysql:'3306', sqlserver:'1433', firebird:'3050', oracle:'1521', sqlite:''};
 let selectedTable = null;
 
 $('dbtype').addEventListener('change', () => { $('port').value = DEFAULT_PORTS[$('dbtype').value] || ''; });

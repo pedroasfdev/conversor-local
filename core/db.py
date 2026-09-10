@@ -110,6 +110,27 @@ def build_url(cfg: dict):
             port=int(port or 3050), database=str(db),
             query={"charset": cfg.get("charset") or "WIN1252"},
         )
+    if dbtype == "oracle":
+        # python-oracledb em modo THIN (não precisa do Instant Client).
+        # O campo "Banco" aceita: nome do SERVICE (padrão, ex.: ORCLPDB1),
+        # "sid:ORCLCDB" para conectar por SID, ou um DSN/EZConnect completo
+        # (ex.: "host:1521/ORCLPDB1") — nesse caso host/porta são ignorados.
+        from sqlalchemy.engine import URL
+        raw = str(db).strip()
+        query = {}
+        if raw.lower().startswith("sid:"):
+            query["sid"] = raw[4:].strip()
+            svc = None
+        elif "/" in raw or (":" in raw and not raw.lower().startswith("service:")):
+            # DSN completo — vai inteiro como "database"
+            return URL.create("oracle+oracledb", username=cfg.get("user", ""),
+                              password=cfg.get("password", ""), database=raw)
+        else:
+            svc = raw[8:].strip() if raw.lower().startswith("service:") else raw
+            query["service_name"] = svc
+        return URL.create("oracle+oracledb", username=cfg.get("user", ""),
+                          password=cfg.get("password", ""), host=host,
+                          port=int(port or 1521), query=query)
     if dbtype == "sqlite":
         return f"sqlite:///{db}"
     raise ConnectionFailed(f"Tipo de banco não suportado: {dbtype}")
@@ -126,6 +147,8 @@ def make_engine(cfg: dict):
         connect_args = {"connect_timeout": 5}
     elif dbtype == "sqlserver":
         connect_args = {"login_timeout": 5, "timeout": 60}
+    elif dbtype == "oracle":
+        connect_args = {"tcp_connect_timeout": 5}
     elif dbtype == "firebird":
         # NullPool: a conexão fecha ao sair do `with engine.connect()`, na MESMA
         # thread que a abriu. Guardada no pool, ela acaba sendo finalizada pelo
@@ -152,9 +175,9 @@ def engine_for(cfg: dict):
 
 
 def test_connection(cfg: dict) -> dict:
-    # Firebird não aceita SELECT sem FROM
-    probe = ("SELECT 1 FROM RDB$DATABASE" if cfg.get("dbtype") == "firebird"
-             else "SELECT 1")
+    # Firebird e Oracle não aceitam SELECT sem FROM
+    probe = {"firebird": "SELECT 1 FROM RDB$DATABASE",
+             "oracle": "SELECT 1 FROM DUAL"}.get(cfg.get("dbtype"), "SELECT 1")
     try:
         eng = make_engine(cfg)
         with eng.connect() as conn:
@@ -258,6 +281,10 @@ def _approx_counts(eng) -> dict:
                      "JOIN sys.schemas s ON s.schema_id = t.schema_id "
                      "JOIN sys.partitions p ON p.object_id = t.object_id "
                      "AND p.index_id IN (0,1) GROUP BY s.name, t.name")
+            elif name == "oracle":
+                # NUM_ROWS vem das estatísticas do otimizador (pode ser NULL
+                # se nunca foram coletadas) — é só estimativa, como nos outros.
+                q = ("SELECT OWNER, TABLE_NAME, NUM_ROWS FROM ALL_TABLES")
             else:
                 return d
             for sch, tbl, approx in conn.execute(text(q)):
@@ -267,13 +294,29 @@ def _approx_counts(eng) -> dict:
     return d
 
 
+def _oracle_user_schemas(eng) -> list:
+    """Schemas de aplicação no Oracle (ALL_USERS tem centenas de contas do
+    próprio banco). ORACLE_MAINTAINED='N' = criado pelo cliente."""
+    try:
+        with eng.connect() as conn:
+            rows = conn.execute(text(
+                "SELECT USERNAME FROM ALL_USERS "
+                "WHERE ORACLE_MAINTAINED = 'N' ORDER BY USERNAME"))
+            return [r[0] for r in rows]
+    except Exception:
+        return []
+
+
 def inspect_tables(engine) -> dict:
     insp = inspect(engine)
     counts = _approx_counts(engine)
-    try:
-        schemas = insp.get_schema_names()
-    except Exception:
-        schemas = [None]
+    if engine.dialect.name == "oracle":
+        schemas = _oracle_user_schemas(engine)
+    else:
+        try:
+            schemas = insp.get_schema_names()
+        except Exception:
+            schemas = [None]
     schemas = [s for s in schemas if s not in _SYS_SCHEMAS] or [None]
 
     tables = []
@@ -321,6 +364,8 @@ def sample_table(engine, table: str, schema_name: str | None = None,
         sql = f"SELECT TOP {int(limit)} * FROM {qtbl}"
     elif engine.dialect.name == "firebird":
         sql = f"SELECT FIRST {int(limit)} * FROM {qtbl}"
+    elif engine.dialect.name == "oracle":
+        sql = f"SELECT * FROM {qtbl} FETCH FIRST {int(limit)} ROWS ONLY"
     else:
         sql = f"SELECT * FROM {qtbl} LIMIT {int(limit)}"
     with engine.connect() as conn:

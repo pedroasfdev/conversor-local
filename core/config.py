@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class RunConfig:
-    # Conexão: dbtype (postgresql|mysql|sqlserver|firebird|sqlite),
+    # Conexão: dbtype (postgresql|mysql|sqlserver|firebird|oracle|sqlite),
     # host, port, database, user, password (+ database_fiscal p/ GEDOOR)
     connection: dict = field(default_factory=dict)
 

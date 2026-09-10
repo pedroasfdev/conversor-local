@@ -16,4 +16,5 @@ psycopg2-binary   # PostgreSQL (fallback automático p/ pg8000 se a DLL for bloq
 pg8000            # PostgreSQL puro-Python (fallback)
 PyMySQL           # MySQL
 pymssql           # SQL Server
+oracledb          # Oracle (modo thin — não precisa do Instant Client)
 # Firebird: pip install sqlalchemy-firebird firebird-driver  (precisa da fbclient nativa)

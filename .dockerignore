@@ -1,0 +1,27 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+.claude
+
+# dados locais — no servidor isso vem de volumes
+saida/
+data/
+output/
+profiles/*.json
+*.xlsx
+.env
+
+# docs e scripts de dev
+DOCUMENTACAO.md
+PENDENCIAS.md
+PLANO_REFATORACAO.md
+iniciar.bat
+tests/
+smoke_test.py
+conftest.py
+pytest.ini

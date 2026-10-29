@@ -5,6 +5,9 @@ venv/
 .venv/
 saida/
 data/
-profiles/*.json
+# profiles/*.json — versionados de proposito: sao perfis de bancos de
+# backup restaurado, guardados como historico das conversoes ja feitas.
+# Perfil de banco de CLIENTE em producao nao entra aqui: a senha fica em
+# texto puro e historico de git nao se apaga.
 .env
 *.xlsx

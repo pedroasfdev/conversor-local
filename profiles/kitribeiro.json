@@ -4,8 +4,8 @@
  "connection": {
   "dbtype": "firebird",
   "host": "localhost",
-  "port": "3052",
-  "database": "/dados/kitribeiro.gdb",
+  "port": "3054",
+  "database": "/dados/kitribeiro_limpo.gdb",
   "user": "SYSDBA",
   "password": "masterkey",
   "charset": "ISO8859_1"

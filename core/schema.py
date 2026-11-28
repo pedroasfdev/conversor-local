@@ -174,10 +174,9 @@ COLS_AUTORIZADOS = [
 ]
 
 SHEET_CLIENTES_INVALIDOS = "clientesInvalidos"
-COLS_CLIENTES_INVALIDOS = [
-    "codigoCliente", "tipoPessoa", "cpfCnpj", "nomeRazaoSocial",
-    "nome", "motivoRejeicao",
-]
+# Mesmas colunas da aba `clientes`, com o motivo no fim: assim a linha pode ser
+# corrigida e colada de volta na aba principal sem remontar nada.
+COLS_CLIENTES_INVALIDOS = CLIENTES_COLUMNS + ["motivoRejeicao"]
 
 EMAIL_FALLBACK = "naotemcadastrado@gmail.com"
 TELEFONE_FALLBACK = "31999999999"

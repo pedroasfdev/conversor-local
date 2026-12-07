@@ -116,13 +116,31 @@ def to_int_capped(series: pd.Series, default: int = 1,
             .apply(lambda x: min(int(round(float(x))), cap)))
 
 
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{1,2}-\d{1,2}([ T].*)?$")
+
+
 def format_date(value) -> str:
-    """Data -> DD/MM/YYYY (texto), vazio quando inválida."""
+    """Data -> DD/MM/YYYY (texto), vazio quando inválida.
+
+    Objetos de data são usados direto. Texto ISO (YYYY-MM-DD...) é lido como
+    ano-mês-dia; qualquer outro texto é lido no padrão brasileiro, com o DIA
+    primeiro ('05/03/1980' = 5 de março, nunca 3 de maio).
+    """
+    if hasattr(value, "strftime") and not (
+            isinstance(value, pd.Timestamp) and pd.isna(value)):
+        try:
+            return value.strftime("%d/%m/%Y")
+        except Exception:
+            return ""
     s = safe_str(value)
     if not s:
         return ""
     try:
-        dt = pd.to_datetime(s, errors="coerce", dayfirst=False)
+        if _ISO_DATE_RE.match(s):
+            dia = re.split(r"[ T]", s, maxsplit=1)[0]
+            dt = pd.to_datetime(dia, errors="coerce", format="%Y-%m-%d")
+        else:
+            dt = pd.to_datetime(s, errors="coerce", dayfirst=True)
         return "" if pd.isna(dt) else dt.strftime("%d/%m/%Y")
     except Exception:
         return ""

@@ -182,3 +182,18 @@ def test_transform_dados_incide_pis_cofins_derivado_do_cst():
     m = dict(zip(validos["codigoProduto"].astype(str), validos["incidePisCofins"]))
     assert m["1"] == "true"
     assert m["2"] == "false"
+
+
+@pytest.mark.parametrize("entrada,esperado", [
+    ("05/03/1980", "05/03/1980"),            # BR: dia primeiro
+    ("13/01/2020", "13/01/2020"),
+    ("5/3/1980", "05/03/1980"),
+    ("05-03-1980", "05/03/1980"),
+    ("1980-03-05", "05/03/1980"),            # ISO: ano-mês-dia
+    ("1980-03-05 00:00:00", "05/03/1980"),
+    ("1980-3-5T10:00:00", "05/03/1980"),
+    (pd.Timestamp("1980-03-05"), "05/03/1980"),
+    ("", ""), (None, ""), (pd.NaT, ""), ("lixo", ""),
+])
+def test_format_date_dia_primeiro_e_iso(entrada, esperado):
+    assert c.format_date(entrada) == esperado
